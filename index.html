@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Volunteer Management</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<nav class="navbar" id="navbar" style="display:none">
+    <h2>🤝 Volunteer System</h2>
+    <div>
+        <span id="navUser"></span>
+        <button onclick="showPage('projects')">Projects</button>
+        <button id="adminBtn" style="display:none" onclick="showPage('applications')">Applications</button>
+        <button onclick="logout()">Logout</button>
+    </div>
+</nav>
+
+<!-- LOGIN -->
+<div id="loginPage" class="page">
+    <div class="card">
+        <h2>🤝 Volunteer System</h2>
+        <h3>Login</h3>
+        <input type="email" id="loginEmail" placeholder="Email" />
+        <input type="password" id="loginPassword" placeholder="Password" />
+        <button onclick="login()">Login</button>
+        <p>No account? <a href="#" onclick="showPage('register')">Register</a></p>
+        <p id="loginMsg" class="msg"></p>
+    </div>
+</div>
+
+<!-- REGISTER -->
+<div id="registerPage" class="page" style="display:none">
+    <div class="card">
+        <h2>Register</h2>
+        <input type="text" id="regName" placeholder="Full Name" />
+        <input type="email" id="regEmail" placeholder="Email" />
+        <input type="password" id="regPassword" placeholder="Password" />
+        <select id="regRole">
+            <option value="volunteer">Volunteer</option>
+            <option value="admin">Admin</option>
+        </select>
+        <button onclick="register()">Register</button>
+        <p>Have account? <a href="#" onclick="showPage('login')">Login</a></p>
+        <p id="registerMsg" class="msg"></p>
+    </div>
+</div>
+
+<!-- PROJECTS -->
+<div id="projectsPage" class="page" style="display:none">
+    <div id="addProjectForm" style="display:none">
+        <div class="card">
+            <h3>➕ Add Project</h3>
+            <input type="text" id="pTitle" placeholder="Title" />
+            <input type="text" id="pDescription" placeholder="Description" />
+            <input type="text" id="pLocation" placeholder="Location" />
+            <input type="date" id="pDate" />
+            <button onclick="addProject()">Add</button>
+            <p id="addProjectMsg" class="msg"></p>
+        </div>
+    </div>
+
+    <h3>📋 All Projects</h3>
+    <div id="projectList"></div>
+</div>
+
+<!-- APPLICATIONS -->
+<div id="applicationsPage" class="page" style="display:none">
+    <h3>📝 Applications</h3>
+    <div id="applicationList"></div>
+</div>
+
+<script>
+let token = localStorage.getItem('token');
+let user  = JSON.parse(localStorage.getItem('user'));
+
+function showPage(page) {
+    document.getElementById('loginPage').style.display        = 'none';
+    document.getElementById('registerPage').style.display     = 'none';
+    document.getElementById('projectsPage').style.display     = 'none';
+    document.getElementById('applicationsPage').style.display = 'none';
+
+    if (page === 'login')        document.getElementById('loginPage').style.display = 'flex';
+    if (page === 'register')     document.getElementById('registerPage').style.display = 'flex';
+    if (page === 'projects')    { document.getElementById('projectsPage').style.display = 'block'; loadProjects(); }
+    if (page === 'applications'){ document.getElementById('applicationsPage').style.display = 'block'; loadApplications(); }
+}
+
+function checkLogin() {
+    if (token && user) {
+        document.getElementById('navbar').style.display = 'flex';
+        document.getElementById('navUser').textContent  = '👤 ' + user.name;
+        if (user.role === 'admin') {
+            document.getElementById('adminBtn').style.display        = 'inline';
+            document.getElementById('addProjectForm').style.display  = 'block';
+        }
+        showPage('projects');
+    } else {
+        showPage('login');
+    }
+}
+
+function register() {
+    const body = {
+        name    : document.getElementById('regName').value,
+        email   : document.getElementById('regEmail').value,
+        password: document.getElementById('regPassword').value,
+        role    : document.getElementById('regRole').value
+    };
+
+    fetch('/api/register', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    })
+    .then(res => res.json())
+    .then(data => {
+        const msg = document.getElementById('registerMsg');
+        msg.style.color = data.success ? 'green' : 'red';
+        msg.textContent = data.message;
+        if (data.success) setTimeout(() => showPage('login'), 1500);
+    });
+}
+
+function login() {
+    const body = {
+        email   : document.getElementById('loginEmail').value,
+        password: document.getElementById('loginPassword').value
+    };
+
+    fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    })
+    .then(res => res.json())
+    .then(data => {
+        const msg = document.getElementById('loginMsg');
+        if (data.success) {
+            localStorage.setItem('token', data.token);
+            localStorage.setItem('user', JSON.stringify(data.user));
+            token = data.token;
+            user  = data.user;
+            checkLogin();
+        } else {
+            msg.style.color = 'red';
+            msg.textContent = data.message;
+        }
+    });
+}
+
+function loadProjects() {
+    fetch('/api/projects')
+    .then(res => res.json())
+    .then(projects => {
+        let html = projects.length === 0 ? '<p>No projects yet.</p>' : '';
+
+        projects.forEach(p => {
+            html += `
+            <div class="project-card">
+                <h4>${p.title}</h4>
+                <p>${p.description}</p>
+                <p>📍 ${p.location}  📅 ${p.date}</p>
+                <span class="badge">${p.status}</span>
+                ${user.role === 'volunteer'
+                    ? `<button onclick="applyProject(${p.id})">Apply Now</button>` : ''}
+            </div>`;
+        });
+
+        document.getElementById('projectList').innerHTML = html;
+    });
+}
+
+function addProject() {
+    const body = {
+        title      : document.getElementById('pTitle').value,
+        description: document.getElementById('pDescription').value,
+        location   : document.getElementById('pLocation').value,
+        date       : document.getElementById('pDate').value
+    };
+
+    fetch('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+    })
+    .then(res => res.json())
+    .then(data => {
+        const msg = document.getElementById('addProjectMsg');
+        msg.style.color = 'green';
+        msg.textContent = data.message;
+        loadProjects();
+    });
+}
+
+function applyProject(projectId) {
+    fetch('/api/apply/' + projectId, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ volunteerId: user.id })
+    })
+    .then(res => res.json())
+    .then(data => alert(data.message));
+}
+
+function loadApplications() {
+    fetch('/api/applications')
+    .then(res => res.json())
+    .then(apps => {
+        let html = apps.length === 0 ? '<p>No applications yet.</p>' : '';
+
+        apps.forEach(a => {
+            html += `
+            <div class="project-card">
+                <p><b>Volunteer:</b> ${a.volunteer}</p>
+                <p><b>Project:</b> ${a.project}</p>
+                <span class="badge">${a.status}</span>
+            </div>`;
+        });
+
+        document.getElementById('applicationList').innerHTML = html;
+    });
+}
+
+function logout() {
+    localStorage.clear();
+    token = null;
+    user  = null;
+    document.getElementById('navbar').style.display = 'none';
+    showPage('login');
+}
+
+checkLogin();
+</script>
+
+</body>
+</html>
